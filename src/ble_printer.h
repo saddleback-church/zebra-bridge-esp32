@@ -25,6 +25,7 @@ class BlePrinter {
   bool isAdvertising() const;
   const std::string& peerAddress() const { return peerAddress_; }
   std::uint16_t mtu() const { return mtu_; }
+  std::uint32_t failedJobs() const { return failedJobs_; }
 
   void notifyFromPrinter(const std::uint8_t* data, std::size_t length);
 
@@ -36,6 +37,7 @@ class BlePrinter {
   void handleDisconnect(NimBLEConnInfo& connInfo);
   void handleMtuChange(std::uint16_t mtu);
   void handleWrite(NimBLECharacteristic* characteristic);
+  void failJob(const char* reason, std::size_t droppedBytes);
 
   PrinterLink* link_ = nullptr;
   NimBLEServer* server_ = nullptr;
@@ -48,6 +50,8 @@ class BlePrinter {
   std::uint16_t mtu_ = 23;
   bool connected_ = false;
   bool subscribed_ = false;
+  bool jobFailed_ = false;
+  std::uint32_t failedJobs_ = 0;
 
   console::LogLevel logLevel_ = console::LogLevel::Info;
 

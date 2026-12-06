@@ -221,6 +221,7 @@ bool BlePrinter::startAdvertising() {
 void BlePrinter::handleConnect(NimBLEConnInfo& connInfo) {
   connected_ = true;
   subscribed_ = false;
+  jobFailed_ = false;
   connHandle_ = connInfo.getConnHandle();
   mtu_ = connInfo.getMTU();
   peerAddress_ = connInfo.getAddress().toString();
@@ -263,6 +264,19 @@ bool BlePrinter::isAdvertising() const {
   return advertising != nullptr && advertising->isAdvertising();
 }
 
+void BlePrinter::failJob(const char* reason, std::size_t droppedBytes) {
+  jobFailed_ = true;
+  ++failedJobs_;
+  // Always printed regardless of the configured log level.
+  Serial.printf(
+      "error: job failed (%s), %u bytes dropped; disconnecting the client so "
+      "the app sees the failure\n",
+      reason, static_cast<unsigned>(droppedBytes));
+  if (server_ != nullptr && connected_) {
+    server_->disconnect(connHandle_);
+  }
+}
+
 void BlePrinter::handleWrite(NimBLECharacteristic* characteristic) {
   const NimBLEAttValue value = characteristic->getValue();
 
@@ -286,8 +300,23 @@ void BlePrinter::handleWrite(NimBLECharacteristic* characteristic) {
 
   if (link_ != nullptr) {
     link_->noteBleWrite(value.size());
-    link_->enqueue(value.data(), value.size(),
-                   PrinterLink::kWriteBlockTimeoutMs);
+    if (jobFailed_) {
+      // Writes that arrive after a failure, before the disconnect completes.
+      link_->noteDropped(value.size());
+      return;
+    }
+    if (!link_->printerAttached()) {
+      link_->noteDropped(value.size());
+      failJob("printer not attached", value.size());
+      return;
+    }
+    const std::size_t accepted =
+        link_->enqueue(value.data(), value.size(),
+                       PrinterLink::kWriteBlockTimeoutMs);
+    if (accepted < value.size()) {
+      // enqueue() already counted the drop.
+      failJob("print queue full", value.size() - accepted);
+    }
   }
 }
 

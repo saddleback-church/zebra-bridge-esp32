@@ -48,6 +48,11 @@ class PrinterLink {
   // Accounts for a payload received from the BLE write characteristic.
   void noteBleWrite(std::size_t bytes);
 
+  // Counts bytes the BLE side refused without queuing them.
+  void noteDropped(std::size_t bytes) {
+    bytesDropped_ += static_cast<std::uint32_t>(bytes);
+  }
+
   // Blocks up to `timeoutMs` for buffer space; returns bytes accepted.
   std::size_t enqueue(const std::uint8_t* data, std::size_t length,
                       std::uint32_t timeoutMs);

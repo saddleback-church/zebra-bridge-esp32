@@ -126,6 +126,8 @@ void printShow() {
                 static_cast<unsigned long>(printerLink.bytesToPrinter()));
   Serial.printf("dropped: %lu\n",
                 static_cast<unsigned long>(printerLink.bytesDropped()));
+  Serial.printf("failed jobs: %lu\n",
+                static_cast<unsigned long>(blePrinter.failedJobs()));
   Serial.printf("queue fill: %u / %u\n",
                 static_cast<unsigned>(printerLink.queueFill()),
                 static_cast<unsigned>(printerLink.queueCapacity()));
@@ -276,6 +278,40 @@ void readConsole() {
   }
 }
 
+void applyUniqueIdentity(Config& config) {
+  if (config.name != ZB_DEFAULT_NAME && config.serial != ZB_DEFAULT_SERIAL) {
+    return;
+  }
+
+  std::uint8_t mac[6] = {0};
+  if (esp_read_mac(mac, ESP_MAC_BT) != ESP_OK) {
+    Serial.println("warn: cannot read BT MAC; keeping default name/serial");
+    return;
+  }
+
+  if (config.name == ZB_DEFAULT_NAME) {
+    char suffix[7];
+    snprintf(suffix, sizeof(suffix), "%02X%02X%02X",
+             static_cast<unsigned>(mac[3]), static_cast<unsigned>(mac[4]),
+             static_cast<unsigned>(mac[5]));
+    config.name = std::string(ZB_DEFAULT_NAME) + "-" + suffix;
+  }
+
+  if (config.serial == ZB_DEFAULT_SERIAL) {
+    char suffix[13];
+    snprintf(suffix, sizeof(suffix), "%02X%02X%02X%02X%02X%02X",
+             static_cast<unsigned>(mac[0]), static_cast<unsigned>(mac[1]),
+             static_cast<unsigned>(mac[2]), static_cast<unsigned>(mac[3]),
+             static_cast<unsigned>(mac[4]), static_cast<unsigned>(mac[5]));
+    config.serial = std::string("ZD421-EMULATION-") + suffix;
+  }
+
+  Serial.printf(
+      "warn: default name/serial replaced with MAC-derived %s / %s; give each "
+      "bridge a unique name and serial in bridge.ini\n",
+      config.name.c_str(), config.serial.c_str());
+}
+
 }  // namespace
 
 void setup() {
@@ -284,6 +320,7 @@ void setup() {
 
   configStore.begin();
   config = configStore.load();
+  applyUniqueIdentity(config);
 
   ledPin = config.ledPin;
   ledActiveLow = config.ledActiveLow;
