@@ -329,13 +329,14 @@ time and stops advertising while connected.
 
 **The app marks a job printed but nothing prints.** The bridge acknowledges
 data when it enters its buffer, not when the printer finishes; it cannot
-confirm printing. It now disconnects the client when it must drop data, when
-the S3's USB printer is not attached, or (UART builds with `flow cts`) when
-CTS shows the printer is not ready. On UART builds without CTS the bridge
-cannot tell that the printer is off or unplugged. Apps that need confirmation
-should query printer status (for example `~HS`), which the bridge forwards to
-the printer. A job cut off by a failure may leave a partial label in the
-buffer; power-cycle the printer or send a fresh job.
+confirm printing. It now disconnects the client when it must drop data, or
+when the S3's USB printer is not attached. On UART builds the bridge cannot
+tell that the printer is off or unplugged: data waits in the buffer (with
+`flow cts`) or is lost (without CTS), and a job only fails once the 32 KiB
+buffer stays full for 15 seconds. Apps that need confirmation should query
+printer status (for example `~HS`), which the bridge forwards to the printer. A
+job cut off by a failure may leave a partial label in the buffer; power-cycle
+the printer or send a fresh job.
 
 **The test label prints but the client's labels do not.** Confirm the client
 is writing to the Zebra write characteristic, not the read/notify

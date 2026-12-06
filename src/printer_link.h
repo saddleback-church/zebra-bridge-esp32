@@ -72,8 +72,7 @@ class PrinterLink {
 
   // True on the ESP32-S3 USB-host build, false on the UART builds.
   bool isUsb() const;
-  // UART: CTS asserted when flow=cts, otherwise always true. USB: a
-  // printer-class device is open and claimed.
+  // UART: always true. USB: a printer-class device is open and claimed.
   bool printerAttached() const;
   std::uint16_t usbVid() const;
   std::uint16_t usbPid() const;
@@ -150,7 +149,6 @@ class PrinterLink {
   int rxPin_ = -1;
   int txPin_ = -1;
   int ctsPin_ = -1;
-  volatile bool ctsFlow_ = false;
 #endif
 
   StreamBufferHandle_t stream_ = nullptr;

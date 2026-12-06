@@ -22,13 +22,7 @@ bool PrinterLink::isPaused() const { return filter_.paused(); }
 
 bool PrinterLink::isUsb() const { return false; }
 
-bool PrinterLink::printerAttached() const {
-  // ESP32 CTS is active low (LOW = ready); no CTS means no presence check.
-  if (!ctsFlow_ || ctsPin_ < 0) {
-    return true;
-  }
-  return digitalRead(ctsPin_) == LOW;
-}
+bool PrinterLink::printerAttached() const { return true; }
 
 std::uint16_t PrinterLink::usbVid() const { return 0; }
 
@@ -56,7 +50,6 @@ bool PrinterLink::begin(const Config& config) {
     uart_->setPins(config.rxPin, config.txPin, config.ctsPin, -1);
     uart_->setHwFlowCtrlMode(UART_HW_FLOWCTRL_CTS);
   }
-  ctsFlow_ = config.ctsPin >= 0 && config.flow == console::FlowMode::Cts;
 
   BaseType_t ok = xTaskCreate(txTaskEntry, "printer_tx", 4096, this, 3, nullptr);
   if (ok != pdPASS) {
@@ -77,7 +70,6 @@ void PrinterLink::setRxCallback(RxCallback callback) {
 
 void PrinterLink::setFlowMode(console::FlowMode flow) {
   filter_.setEnabled(flow == console::FlowMode::XonXoff);
-  ctsFlow_ = flow == console::FlowMode::Cts && ctsPin_ >= 0;
   if (uart_ == nullptr) {
     return;
   }
