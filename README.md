@@ -275,8 +275,8 @@ printer/LED pins, and baud take effect after `reboot`; `flow`, `log`, and
 `ledlow` are applied immediately as well as being persisted.
 
 `show` reports uptime, connection state and peer address, MTU, BLE bytes,
-printer bytes, dropped bytes, queue fill, XOFF state, write count, and the
-stored configuration.
+printer bytes, dropped bytes, failed jobs, queue fill, XOFF state, write
+count, and the stored configuration.
 
 ## Status LED
 
@@ -322,10 +322,10 @@ seconds.
 bridge must advertise a unique name and serial; apps pick a printer by them.
 A bridge left on the default name/serial now appends its Bluetooth MAC (for
 example `ZD421-Emulation-A1B2C3`) and logs a warning at boot; set explicit
-unique values in `bridge.ini` or with `set name` / `set serial` and `save`,
-and re-pair the app if it was set up with the old default name. Bridges never
-scan or connect to other bridges or printers; each accepts one client at a
-time and stops advertising while connected.
+unique values in `bridge.ini` or with `set name` / `set serial` followed by
+`reboot`, and re-pair the app if it was set up with the old default name.
+Bridges never scan or connect to other bridges or printers; each accepts one
+client at a time and stops advertising while connected.
 
 **The app marks a job printed but nothing prints.** The bridge acknowledges
 data when it enters its buffer, not when the printer finishes; it cannot
