@@ -325,7 +325,14 @@ example `ZD421-Emulation-A1B2C3`) and logs a warning at boot; set explicit
 unique values in `bridge.ini` or with `set name` / `set serial` followed by
 `reboot`, and re-pair the app if it was set up with the old default name.
 Bridges never scan or connect to other bridges or printers; each accepts one
-client at a time and stops advertising while connected.
+client at a time and stops advertising while connected. To diagnose, use
+`log info`: each disconnect logs the reason, for example
+`link lost (supervision timeout ...)` for range or radio interference,
+`client closed the connection` when the app hung up, or
+`bridge closed the connection` after a failed job, plus how many bytes were
+still queued. A `client disconnected in the middle of a label` or
+`new label (^XA) started before the previous one ended` warning means a
+label was cut off; its remainder can merge with the next job.
 
 **The app marks a job printed but nothing prints.** The bridge acknowledges
 data when it enters its buffer, not when the printer finishes; it cannot

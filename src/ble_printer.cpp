@@ -24,6 +24,27 @@ void printEscaped(const std::uint8_t* data, std::size_t length) {
   }
 }
 
+const char* disconnectReasonText(int reason) {
+  if (reason < 0x200 || reason > 0x2ff) {
+    return "host error";
+  }
+  const int hci = reason - 0x200;
+  switch (hci) {
+    case 0x08:
+      return "link lost (supervision timeout: range or radio interference)";
+    case 0x13:
+      return "client closed the connection";
+    case 0x16:
+      return "bridge closed the connection";
+    case 0x22:
+      return "link-layer response timeout";
+    case 0x3e:
+      return "connection failed to establish";
+    default:
+      return "other HCI reason";
+  }
+}
+
 }  // namespace
 
 class BlePrinter::ServerCallbacks : public NimBLEServerCallbacks {
@@ -38,8 +59,7 @@ class BlePrinter::ServerCallbacks : public NimBLEServerCallbacks {
   void onDisconnect(NimBLEServer* server, NimBLEConnInfo& connInfo,
                     int reason) override {
     (void)server;
-    (void)reason;
-    owner_->handleDisconnect(connInfo);
+    owner_->handleDisconnect(connInfo, reason);
   }
 
   void onMTUChange(std::uint16_t mtu, NimBLEConnInfo& connInfo) override {
@@ -241,13 +261,24 @@ void BlePrinter::handleConnect(NimBLEConnInfo& connInfo) {
   }
 }
 
-void BlePrinter::handleDisconnect(NimBLEConnInfo& connInfo) {
+void BlePrinter::handleDisconnect(NimBLEConnInfo& connInfo, int reason) {
   (void)connInfo;
   connected_ = false;
   subscribed_ = false;
   mtu_ = 23;
   if (logLevel_ >= console::LogLevel::Info) {
-    Serial.println("ble: disconnected");
+    Serial.printf(
+        "ble: disconnected from %s, reason 0x%03x (%s), %u bytes still "
+        "queued\n",
+        peerAddress_.c_str(), static_cast<unsigned>(reason),
+        disconnectReasonText(reason),
+        static_cast<unsigned>(link_ != nullptr ? link_->queueFill() : 0));
+  }
+  if (zpl_.labelOpen()) {
+    Serial.println(
+        "warn: client disconnected in the middle of a label (^XA without "
+        "^XZ); the partial label stays queued and the printer may merge it "
+        "with the next job");
   }
   startAdvertising();
 }
@@ -284,6 +315,14 @@ void BlePrinter::handleWrite(NimBLECharacteristic* characteristic) {
     Serial.printf("ble: write %u bytes: ", value.size());
     printEscaped(value.data(), std::min<std::size_t>(value.size(), 64));
     Serial.println();
+  }
+
+  const std::size_t stacked = zpl_.feed(value.data(), value.size());
+  if (stacked > 0) {
+    Serial.printf(
+        "warn: new label (^XA) started before the previous one ended (%u "
+        "times); the earlier label was cut off\n",
+        static_cast<unsigned>(stacked));
   }
 
   if (logLevel_ >= console::LogLevel::Info) {
