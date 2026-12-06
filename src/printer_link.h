@@ -48,6 +48,11 @@ class PrinterLink {
   // Accounts for a payload received from the BLE write characteristic.
   void noteBleWrite(std::size_t bytes);
 
+  // Counts bytes the BLE side refused without queuing them.
+  void noteDropped(std::size_t bytes) {
+    bytesDropped_ += static_cast<std::uint32_t>(bytes);
+  }
+
   // Blocks up to `timeoutMs` for buffer space; returns bytes accepted.
   std::size_t enqueue(const std::uint8_t* data, std::size_t length,
                       std::uint32_t timeoutMs);
@@ -67,7 +72,8 @@ class PrinterLink {
 
   // True on the ESP32-S3 USB-host build, false on the UART builds.
   bool isUsb() const;
-  // UART: always true. USB: a printer-class device is open and claimed.
+  // UART: CTS asserted when flow=cts, otherwise always true. USB: a
+  // printer-class device is open and claimed.
   bool printerAttached() const;
   std::uint16_t usbVid() const;
   std::uint16_t usbPid() const;
@@ -144,6 +150,7 @@ class PrinterLink {
   int rxPin_ = -1;
   int txPin_ = -1;
   int ctsPin_ = -1;
+  volatile bool ctsFlow_ = false;
 #endif
 
   StreamBufferHandle_t stream_ = nullptr;
