@@ -25,6 +25,8 @@ class BlePrinter {
   bool isAdvertising() const;
   const std::string& peerAddress() const { return peerAddress_; }
   std::uint16_t mtu() const { return mtu_; }
+  // Negotiated BLE connection interval in 1.25 ms units; 0 means not connected.
+  std::uint16_t connInterval() const { return connInterval_; }
 
   void notifyFromPrinter(const std::uint8_t* data, std::size_t length);
 
@@ -34,6 +36,8 @@ class BlePrinter {
 
   void handleConnect(NimBLEConnInfo& connInfo);
   void handleDisconnect(NimBLEConnInfo& connInfo);
+  void handleConnParamsUpdate(NimBLEConnInfo& connInfo);
+  void logConnParams(const char* prefix) const;
   void handleMtuChange(std::uint16_t mtu);
   void handleWrite(NimBLECharacteristic* characteristic);
 
@@ -45,6 +49,9 @@ class BlePrinter {
   std::string deviceName_;
   std::string peerAddress_;
   std::uint16_t connHandle_ = 0;
+  std::uint16_t connInterval_ = 0;  // 1.25 ms units, 0 = not connected
+  std::uint16_t connLatency_ = 0;
+  std::uint16_t connTimeout_ = 0;  // 10 ms units
   std::uint16_t mtu_ = 23;
   bool connected_ = false;
   bool subscribed_ = false;
