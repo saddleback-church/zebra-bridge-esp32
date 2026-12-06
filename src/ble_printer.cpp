@@ -15,6 +15,8 @@ constexpr std::uint8_t kReadInitialValue[3] = {0x02, '0', 0x03};
 
 constexpr std::uint16_t kRequestedConnInterval = 12;  // 12 * 1.25 ms = 15 ms
 
+constexpr std::uint32_t kMinJobBytesForLinkCheck = 1024;  // skip status queries and tiny commands
+
 void printEscaped(const std::uint8_t* data, std::size_t length) {
   for (std::size_t i = 0; i < length; ++i) {
     const std::uint8_t byte = data[i];
@@ -352,7 +354,7 @@ void BlePrinter::poll() {
 
       const std::uint32_t linkRate =
           link_ != nullptr ? link_->linkBytesPerSecond() : 0;
-      if (linkRate > 0) {
+      if (linkRate > 0 && jobBytes_ >= kMinJobBytesForLinkCheck) {
         const std::uint32_t wireMs = static_cast<std::uint32_t>(
             (static_cast<std::uint64_t>(jobBytes_) * 1000) / linkRate);
         Serial.printf(
