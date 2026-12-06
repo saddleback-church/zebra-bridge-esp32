@@ -67,6 +67,8 @@ class PrinterLink {
 
   // True on the ESP32-S3 USB-host build, false on the UART builds.
   bool isUsb() const;
+  // Nominal printer-link throughput in bytes/s: UART baud / 10 (8N1), 0 when unknown (USB).
+  std::uint32_t linkBytesPerSecond() const;
   // UART: always true. USB: a printer-class device is open and claimed.
   bool printerAttached() const;
   std::uint16_t usbVid() const;
@@ -140,6 +142,7 @@ class PrinterLink {
   void rxTask();
 
   HardwareSerial* uart_ = nullptr;
+  std::uint32_t baud_ = 0;
 
   int rxPin_ = -1;
   int txPin_ = -1;

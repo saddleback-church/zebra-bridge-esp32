@@ -120,6 +120,15 @@ void printShow() {
     Serial.println("connected: n");
   }
   Serial.printf("mtu: %u\n", blePrinter.mtu());
+  if (blePrinter.connInterval() != 0) {
+    const std::uint32_t ms100 =
+        static_cast<std::uint32_t>(blePrinter.connInterval()) * 125u;
+    Serial.printf("conn interval: %u.%02u ms\n",
+                  static_cast<unsigned>(ms100 / 100),
+                  static_cast<unsigned>(ms100 % 100));
+  } else {
+    Serial.println("conn interval: -");
+  }
   Serial.printf("ble bytes: %lu\n",
                 static_cast<unsigned long>(printerLink.bytesFromBle()));
   Serial.printf("printer bytes: %lu\n",
