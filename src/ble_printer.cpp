@@ -308,6 +308,19 @@ void BlePrinter::failJob(const char* reason, std::size_t droppedBytes) {
   }
 }
 
+void BlePrinter::trackQueued(const std::uint8_t* data, std::size_t length) {
+  if (length == 0) {
+    return;
+  }
+  const std::size_t stacked = zpl_.feed(data, length);
+  if (stacked > 0) {
+    Serial.printf(
+        "warn: new label (^XA) started before the previous one ended (%u "
+        "times); the earlier label was cut off\n",
+        static_cast<unsigned>(stacked));
+  }
+}
+
 void BlePrinter::handleWrite(NimBLECharacteristic* characteristic) {
   const NimBLEAttValue value = characteristic->getValue();
 
@@ -315,14 +328,6 @@ void BlePrinter::handleWrite(NimBLECharacteristic* characteristic) {
     Serial.printf("ble: write %u bytes: ", value.size());
     printEscaped(value.data(), std::min<std::size_t>(value.size(), 64));
     Serial.println();
-  }
-
-  const std::size_t stacked = zpl_.feed(value.data(), value.size());
-  if (stacked > 0) {
-    Serial.printf(
-        "warn: new label (^XA) started before the previous one ended (%u "
-        "times); the earlier label was cut off\n",
-        static_cast<unsigned>(stacked));
   }
 
   if (logLevel_ >= console::LogLevel::Info) {
@@ -352,6 +357,7 @@ void BlePrinter::handleWrite(NimBLECharacteristic* characteristic) {
     const std::size_t accepted =
         link_->enqueue(value.data(), value.size(),
                        PrinterLink::kWriteBlockTimeoutMs);
+    trackQueued(value.data(), accepted);
     if (accepted < value.size()) {
       // enqueue() already counted the drop.
       failJob("print queue full", value.size() - accepted);
