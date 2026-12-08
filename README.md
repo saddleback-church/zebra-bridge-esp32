@@ -345,6 +345,21 @@ printer status (for example `~HS`), which the bridge forwards to the printer. A
 job cut off by a failure may leave a partial label in the buffer; power-cycle
 the printer or send a fresh job.
 
+**Multi-label jobs print one label at a time.** The printer starts each label
+when its `^XZ` arrives, so labels print back-to-back only if data reaches the
+printer faster than it prints. On the UART builds the printer serial link is
+usually the limit: 9600 baud moves about 960 bytes/s, far slower than BLE. Set
+the printer's serial port and the bridge (`set baud 115200`) to the same higher
+rate. Apps that query printer status (for example `~HS`) between labels wait
+for the reply, and the query sits behind the previous label's bytes in the
+bridge's first-in-first-out buffer, so a slow link adds a pause per label. With
+`log info`, each connection logs the BLE connection interval (look for
+`ble: conn` and `ble: conn params updated:`; a `warn: central kept ...` line
+means the phone did not grant 15 ms), `show` prints `conn interval:`, and after
+each job the bridge logs the job's B/s and, on UART builds, whether the printer
+UART limited it. `log debug` prints every BLE write from the BLE task and slows
+transfers; use `log info` when measuring speed.
+
 **The test label prints but the client's labels do not.** Confirm the client
 is writing to the Zebra write characteristic, not the read/notify
 characteristic, and that it sends raw ZPL bytes. The bridge performs no

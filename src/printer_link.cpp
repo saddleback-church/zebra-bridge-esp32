@@ -22,6 +22,8 @@ bool PrinterLink::isPaused() const { return filter_.paused(); }
 
 bool PrinterLink::isUsb() const { return false; }
 
+std::uint32_t PrinterLink::linkBytesPerSecond() const { return baud_ / 10; }
+
 bool PrinterLink::printerAttached() const { return true; }
 
 std::uint16_t PrinterLink::usbVid() const { return 0; }
@@ -44,6 +46,7 @@ bool PrinterLink::begin(const Config& config) {
 
   uart_ = new HardwareSerial(ZB_UART_NUM);
   uart_->setRxBufferSize(1024);
+  baud_ = config.baud;
   uart_->begin(config.baud, SERIAL_8N1, config.rxPin, config.txPin);
 
   if (config.ctsPin >= 0 && config.flow == console::FlowMode::Cts) {

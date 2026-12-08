@@ -177,6 +177,8 @@ std::size_t PrinterLink::queueFill() const {
 
 bool PrinterLink::isUsb() const { return true; }
 
+std::uint32_t PrinterLink::linkBytesPerSecond() const { return 0; }
+
 bool PrinterLink::printerAttached() const { return attached_; }
 
 std::uint16_t PrinterLink::usbVid() const { return vid_; }
