@@ -15,6 +15,10 @@ constexpr std::uint8_t kReadInitialValue[3] = {0x02, '0', 0x03};
 
 constexpr std::uint16_t kRequestedConnInterval = 12;  // 12 * 1.25 ms = 15 ms
 
+// Wait before asking for 15 ms / 251-byte packets: some phones drop the
+// link (reason 0x23e) if the peripheral starts an update during setup.
+constexpr std::uint32_t kLinkTuneDelayMs = 2000;
+
 constexpr std::uint32_t kMinJobBytesForLinkCheck = 1024;  // skip status queries and tiny commands
 
 void printEscaped(const std::uint8_t* data, std::size_t length) {
@@ -263,20 +267,20 @@ void BlePrinter::handleConnect(NimBLEConnInfo& connInfo) {
     logConnParams("ble: conn");
   }
 
-  if (server_ != nullptr) {
-    // Ask for a 15 ms interval (12 * 1.25 ms): Apple allows min == max == 15 ms,
-    // and it roughly doubles throughput versus 30 ms so multi-label jobs reach
-    // the printer before the previous label finishes printing. Also request
-    // 251-byte link-layer packets (data length extension).
-    server_->updateConnParams(connHandle_, kRequestedConnInterval,
-                              kRequestedConnInterval, 0, 500);
-    server_->setDataLen(connHandle_, 251);
-  }
+  portENTER_CRITICAL(&linkTuneMux_);
+  linkTuneRequested_ = false;
+  connectedAtMs_ = millis();
+  linkTunePending_ = true;
+  portEXIT_CRITICAL(&linkTuneMux_);
 }
 
 void BlePrinter::handleDisconnect(NimBLEConnInfo& connInfo, int reason) {
   (void)connInfo;
   connected_ = false;
+  portENTER_CRITICAL(&linkTuneMux_);
+  linkTunePending_ = false;
+  linkTuneRequested_ = false;
+  portEXIT_CRITICAL(&linkTuneMux_);
   subscribed_ = false;
   mtu_ = 23;
   connInterval_ = 0;
@@ -304,7 +308,11 @@ void BlePrinter::handleConnParamsUpdate(NimBLEConnInfo& connInfo) {
   connLatency_ = connInfo.getConnLatency();
   connTimeout_ = connInfo.getConnTimeout();
   logConnParams("ble: conn params updated:");
-  if (connInterval_ > kRequestedConnInterval &&
+  bool linkTuneRequested;
+  portENTER_CRITICAL(&linkTuneMux_);
+  linkTuneRequested = linkTuneRequested_;
+  portEXIT_CRITICAL(&linkTuneMux_);
+  if (linkTuneRequested && connInterval_ > kRequestedConnInterval &&
       logLevel_ >= console::LogLevel::Info) {
     const std::uint32_t ms100 =
         static_cast<std::uint32_t>(connInterval_) * 125u;
@@ -411,6 +419,30 @@ void BlePrinter::handleWrite(NimBLECharacteristic* characteristic) {
 }
 
 void BlePrinter::poll() {
+  bool sendLinkTune = false;
+  std::uint16_t linkTuneHandle = 0;
+  portENTER_CRITICAL(&linkTuneMux_);
+  if (connected_ && linkTunePending_ &&
+      millis() - connectedAtMs_ >= kLinkTuneDelayMs) {
+    linkTunePending_ = false;
+    linkTuneRequested_ = true;
+    linkTuneHandle = connHandle_;
+    sendLinkTune = true;
+  }
+  portEXIT_CRITICAL(&linkTuneMux_);
+  if (sendLinkTune && server_ != nullptr) {
+    // Ask for a 15 ms interval (12 * 1.25 ms): Apple allows min == max ==
+    // 15 ms, and it roughly doubles throughput versus 30 ms so multi-label
+    // jobs reach the printer before the previous label finishes printing.
+    // Also request 251-byte link-layer packets (data length extension).
+    // NimBLE calls stay outside the critical section.
+    if (logLevel_ >= console::LogLevel::Debug) {
+      Serial.println("ble: requesting 15 ms interval and 251-byte packets");
+    }
+    server_->updateConnParams(linkTuneHandle, kRequestedConnInterval,
+                              kRequestedConnInterval, 0, 500);
+    server_->setDataLen(linkTuneHandle, 251);
+  }
   if (jobOpen_ && millis() - lastWriteMs_ >= 2000) {
     jobOpen_ = false;
     if (logLevel_ >= console::LogLevel::Info) {
