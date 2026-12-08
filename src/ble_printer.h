@@ -6,6 +6,7 @@
 #include <string>
 
 #include "config_store.h"
+#include "zpl_tracker.h"
 
 class PrinterLink;
 
@@ -25,6 +26,7 @@ class BlePrinter {
   bool isAdvertising() const;
   const std::string& peerAddress() const { return peerAddress_; }
   std::uint16_t mtu() const { return mtu_; }
+  std::uint32_t failedJobs() const { return failedJobs_; }
   // Negotiated BLE connection interval in 1.25 ms units; 0 means not connected.
   std::uint16_t connInterval() const { return connInterval_; }
 
@@ -35,11 +37,13 @@ class BlePrinter {
   class WriteCallbacks;
 
   void handleConnect(NimBLEConnInfo& connInfo);
-  void handleDisconnect(NimBLEConnInfo& connInfo);
+  void handleDisconnect(NimBLEConnInfo& connInfo, int reason);
   void handleConnParamsUpdate(NimBLEConnInfo& connInfo);
   void logConnParams(const char* prefix) const;
   void handleMtuChange(std::uint16_t mtu);
   void handleWrite(NimBLECharacteristic* characteristic);
+  void trackQueued(const std::uint8_t* data, std::size_t length);
+  void failJob(const char* reason, std::size_t droppedBytes);
 
   PrinterLink* link_ = nullptr;
   NimBLEServer* server_ = nullptr;
@@ -55,6 +59,12 @@ class BlePrinter {
   std::uint16_t mtu_ = 23;
   bool connected_ = false;
   bool subscribed_ = false;
+  bool jobFailed_ = false;
+  std::uint32_t failedJobs_ = 0;
+
+  // Persists across connections on purpose: the printer stream persists.
+  // Fed only with bytes accepted into the printer queue.
+  zpl::Tracker zpl_;
 
   console::LogLevel logLevel_ = console::LogLevel::Info;
 

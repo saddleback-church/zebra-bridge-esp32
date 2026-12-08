@@ -669,11 +669,11 @@ void PrinterLink::txTask() {
     const esp_err_t err = usb_host_transfer_submit(txTransfer_);
     xSemaphoreGive(linkMutex_);
     if (err != ESP_OK) {
-      received = 0;
       txInFlight_ = false;
       Serial.printf("error: usb: tx submit failed: %d\n",
                     static_cast<int>(err));
       bytesDropped_ += static_cast<std::uint32_t>(received);
+      received = 0;
       vTaskDelay(pdMS_TO_TICKS(kTxRetryDelayMs));
       continue;
     }

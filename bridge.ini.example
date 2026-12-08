@@ -16,10 +16,11 @@
 ; `pio run -t erase` to wipe NVS completely.
 
 [bridge]
+; Leave name/serial unset to get a unique MAC-derived name and serial.
 ; BLE advertised name, 1..29 printable ASCII characters.
-name = ZD421-Emulation
+; name = ZD421-Emulation
 ; Device Information serial number, 1..32 printable ASCII characters.
-serial = ZD421-EMULATION-0001
+; serial = ZD421-EMULATION-0001
 ; Printer UART baud rate: 1200 2400 4800 9600 14400 19200 28800 38400 57600 115200
 baud = 9600
 ; Flow control: none, xonxoff, or cts.

@@ -275,8 +275,8 @@ printer/LED pins, and baud take effect after `reboot`; `flow`, `log`, and
 `ledlow` are applied immediately as well as being persisted.
 
 `show` reports uptime, connection state and peer address, MTU, BLE bytes,
-printer bytes, dropped bytes, queue fill, XOFF state, write count, and the
-stored configuration.
+printer bytes, dropped bytes, failed jobs, queue fill, XOFF state, write
+count, and the stored configuration.
 
 ## Status LED
 
@@ -309,11 +309,41 @@ On the C3 do not move the printer UART to GPIO20/21 or UART0. Check that the
 MAX3232 is a 3.3 V-compatible board and shares ground with the ESP32.
 
 **Jobs stall or time out.** The 32 KiB buffer provides back-pressure: when
-the printer is slower than BLE, writes block for up to 15 seconds and then the
-unaccepted remainder is dropped and logged. Large jobs should be sent in
-chunks and the client should tolerate flow control. If XON/XOFF is enabled,
-the bridge pauses its UART transmitter while the printer is asserting XOFF
-and warns once a minute if XOFF lasts longer than 60 seconds.
+the printer is slower than BLE, writes block for up to 15 seconds; if the
+printer still has not taken the data, the bridge drops the rest, counts it
+under `dropped:` and `failed jobs:` in `show`, and disconnects the client so
+the app reports a failure instead of marking the job printed. Large jobs
+should be sent in chunks and the client should tolerate flow control. If
+XON/XOFF is enabled, the bridge pauses its UART transmitter while the printer
+is asserting XOFF and warns once a minute if XOFF lasts longer than 60
+seconds.
+
+**Several bridges interfere, or labels print at the wrong station.** Each
+bridge must advertise a unique name and serial; apps pick a printer by them.
+A bridge left on the default name/serial now appends its Bluetooth MAC (for
+example `ZD421-Emulation-A1B2C3`) and logs a warning at boot; set explicit
+unique values in `bridge.ini` or with `set name` / `set serial` followed by
+`reboot`, and re-pair the app if it was set up with the old default name.
+Bridges never scan or connect to other bridges or printers; each accepts one
+client at a time and stops advertising while connected. To diagnose, use
+`log info`: each disconnect logs the reason, for example
+`link lost (supervision timeout ...)` for range or radio interference,
+`client closed the connection` when the app hung up, or
+`bridge closed the connection` after a failed job, plus how many bytes were
+still queued. A `client disconnected in the middle of a label` or
+`new label (^XA) started before the previous one ended` warning means a
+label was cut off; its remainder can merge with the next job.
+
+**The app marks a job printed but nothing prints.** The bridge acknowledges
+data when it enters its buffer, not when the printer finishes; it cannot
+confirm printing. It now disconnects the client when it must drop data, or
+when the S3's USB printer is not attached. On UART builds the bridge cannot
+tell that the printer is off or unplugged: data waits in the buffer (with
+`flow cts`) or is lost (without CTS), and a job only fails once the 32 KiB
+buffer stays full for 15 seconds. Apps that need confirmation should query
+printer status (for example `~HS`), which the bridge forwards to the printer. A
+job cut off by a failure may leave a partial label in the buffer; power-cycle
+the printer or send a fresh job.
 
 **Multi-label jobs print one label at a time.** The printer starts each label
 when its `^XZ` arrives, so labels print back-to-back only if data reaches the
