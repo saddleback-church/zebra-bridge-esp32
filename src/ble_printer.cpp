@@ -308,7 +308,11 @@ void BlePrinter::handleConnParamsUpdate(NimBLEConnInfo& connInfo) {
   connLatency_ = connInfo.getConnLatency();
   connTimeout_ = connInfo.getConnTimeout();
   logConnParams("ble: conn params updated:");
-  if (linkTuneRequested_ && connInterval_ > kRequestedConnInterval &&
+  bool linkTuneRequested;
+  portENTER_CRITICAL(&linkTuneMux_);
+  linkTuneRequested = linkTuneRequested_;
+  portEXIT_CRITICAL(&linkTuneMux_);
+  if (linkTuneRequested && connInterval_ > kRequestedConnInterval &&
       logLevel_ >= console::LogLevel::Info) {
     const std::uint32_t ms100 =
         static_cast<std::uint32_t>(connInterval_) * 125u;

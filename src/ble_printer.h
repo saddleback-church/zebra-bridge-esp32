@@ -63,8 +63,9 @@ class BlePrinter {
   bool linkTunePending_ = false;    // conn-param/DLE request not yet sent
   bool linkTuneRequested_ = false;  // request sent on this connection
   std::uint32_t connectedAtMs_ = 0;
-  // Guards linkTunePending_, linkTuneRequested_, connectedAtMs_ and the
-  // connHandle_ snapshot: written in the NimBLE host task, read in poll().
+  // Guards linkTunePending_, linkTuneRequested_ and connectedAtMs_.
+  // connHandle_ is copied inside it in poll(); safe because handleConnect
+  // writes it before setting linkTunePending_. connected_ is not guarded.
   portMUX_TYPE linkTuneMux_ = portMUX_INITIALIZER_UNLOCKED;
   std::uint32_t failedJobs_ = 0;
 
