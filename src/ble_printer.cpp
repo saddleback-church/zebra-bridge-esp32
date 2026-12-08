@@ -13,6 +13,10 @@ constexpr const char* kDeviceInfoServiceUuid = "180A";
 
 constexpr std::uint8_t kReadInitialValue[3] = {0x02, '0', 0x03};
 
+constexpr std::uint16_t kRequestedConnInterval = 12;  // 12 * 1.25 ms = 15 ms
+
+constexpr std::uint32_t kMinJobBytesForLinkCheck = 1024;  // skip status queries and tiny commands
+
 void printEscaped(const std::uint8_t* data, std::size_t length) {
   for (std::size_t i = 0; i < length; ++i) {
     const std::uint8_t byte = data[i];
@@ -45,6 +49,10 @@ class BlePrinter::ServerCallbacks : public NimBLEServerCallbacks {
   void onMTUChange(std::uint16_t mtu, NimBLEConnInfo& connInfo) override {
     (void)connInfo;
     owner_->handleMtuChange(mtu);
+  }
+
+  void onConnParamsUpdate(NimBLEConnInfo& connInfo) override {
+    owner_->handleConnParamsUpdate(connInfo);
   }
 
  private:
@@ -223,11 +231,15 @@ void BlePrinter::handleConnect(NimBLEConnInfo& connInfo) {
   subscribed_ = false;
   connHandle_ = connInfo.getConnHandle();
   mtu_ = connInfo.getMTU();
+  connInterval_ = connInfo.getConnInterval();
+  connLatency_ = connInfo.getConnLatency();
+  connTimeout_ = connInfo.getConnTimeout();
   peerAddress_ = connInfo.getAddress().toString();
 
   if (logLevel_ >= console::LogLevel::Info) {
     Serial.printf("ble: connected to %s\n", peerAddress_.c_str());
     Serial.printf("ble: MTU %u\n", mtu_);
+    logConnParams("ble: conn");
   }
 
   if (server_ != nullptr) {
@@ -235,7 +247,8 @@ void BlePrinter::handleConnect(NimBLEConnInfo& connInfo) {
     // and it roughly doubles throughput versus 30 ms so multi-label jobs reach
     // the printer before the previous label finishes printing. Also request
     // 251-byte link-layer packets (data length extension).
-    server_->updateConnParams(connHandle_, 12, 12, 0, 500);
+    server_->updateConnParams(connHandle_, kRequestedConnInterval,
+                              kRequestedConnInterval, 0, 500);
     server_->setDataLen(connHandle_, 251);
   }
 }
@@ -245,10 +258,42 @@ void BlePrinter::handleDisconnect(NimBLEConnInfo& connInfo) {
   connected_ = false;
   subscribed_ = false;
   mtu_ = 23;
+  connInterval_ = 0;
+  connLatency_ = 0;
+  connTimeout_ = 0;
   if (logLevel_ >= console::LogLevel::Info) {
     Serial.println("ble: disconnected");
   }
   startAdvertising();
+}
+
+void BlePrinter::handleConnParamsUpdate(NimBLEConnInfo& connInfo) {
+  connInterval_ = connInfo.getConnInterval();
+  connLatency_ = connInfo.getConnLatency();
+  connTimeout_ = connInfo.getConnTimeout();
+  logConnParams("ble: conn params updated:");
+  if (connInterval_ > kRequestedConnInterval &&
+      logLevel_ >= console::LogLevel::Info) {
+    const std::uint32_t ms100 =
+        static_cast<std::uint32_t>(connInterval_) * 125u;
+    Serial.printf(
+        "warn: central kept a %u.%02u ms interval (requested 15 ms); BLE "
+        "throughput is lower\n",
+        static_cast<unsigned>(ms100 / 100),
+        static_cast<unsigned>(ms100 % 100));
+  }
+}
+
+void BlePrinter::logConnParams(const char* prefix) const {
+  if (logLevel_ < console::LogLevel::Info) {
+    return;
+  }
+  const std::uint32_t ms100 = static_cast<std::uint32_t>(connInterval_) * 125u;
+  Serial.printf("%s interval %u.%02u ms, latency %u, timeout %u ms\n", prefix,
+                static_cast<unsigned>(ms100 / 100),
+                static_cast<unsigned>(ms100 % 100),
+                static_cast<unsigned>(connLatency_),
+                static_cast<unsigned>(connTimeout_) * 10u);
 }
 
 void BlePrinter::handleMtuChange(std::uint16_t mtu) {
@@ -306,6 +351,23 @@ void BlePrinter::poll() {
                     static_cast<unsigned>(jobWrites_),
                     static_cast<unsigned>(elapsedMs),
                     static_cast<unsigned>(rate));
+
+      const std::uint32_t linkRate =
+          link_ != nullptr ? link_->linkBytesPerSecond() : 0;
+      if (linkRate > 0 && jobBytes_ >= kMinJobBytesForLinkCheck) {
+        const std::uint32_t wireMs = static_cast<std::uint32_t>(
+            (static_cast<std::uint64_t>(jobBytes_) * 1000) / linkRate);
+        Serial.printf(
+            "job: printer link %u B/s, needs >= %u ms to send this job\n",
+            static_cast<unsigned>(linkRate), static_cast<unsigned>(wireMs));
+        if (static_cast<std::uint64_t>(wireMs) * 10 >=
+            static_cast<std::uint64_t>(elapsedMs) * 9) {
+          Serial.println(
+              "warn: the printer UART, not BLE, limits this job; raise the "
+              "printer and bridge baud (set baud 115200) for back-to-back "
+              "labels");
+        }
+      }
     }
   }
 }
